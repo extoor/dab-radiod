@@ -1,0 +1,10 @@
+# CI (helm lint, kubeconform): rtl_tcp by address, two nodes kept away, two sites listening.
+rtl: 192.0.2.10:1234
+channel: 11D
+gain: "29.7"
+avoidNodes: |
+  node-a
+  node-b
+clients:
+  podcasts: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }
+  podcasts-beta: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }

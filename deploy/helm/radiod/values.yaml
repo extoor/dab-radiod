@@ -1,0 +1,65 @@
+# radiod — values. One deployment for every site that plays the radio: rtl_tcp takes one
+# client at a time, so there is one radiod, and the sites (production, beta) are its
+# clients over HTTP (/stations, /stations/<SId>.loas). README.md of the repository says what it does.
+
+image:
+  repository: ghcr.io/extoor/dab-radiod
+  # A version (each is built once, never overwritten); empty — the chart's appVersion. Argo CD
+  # Image Updater sets the newest one here (deploy/argocd/image-updater.yaml).
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# rtl_tcp, host:port (required). With an IPv4 address the network policy allows that
+# address; with a host name give rtlCidr (and DNS is allowed). rtl_tcp has no
+# authentication: close its port on its host to everyone but the nodes radiod may run on.
+rtl: ""
+rtlCidr: ""
+# The Band III channel of the ensemble (5A … 13F; required), the tuner's gain (dB or auto)
+# and the crystal's correction (ppm).
+channel: ""
+gain: auto
+ppm: 0
+# The dongle is let go this long after the last listener; the station list is refreshed
+# this often while no one listens; listeners in all (of every site together).
+lingerSeconds: 30
+rescanHours: 6
+maxListeners: 64
+logLevel: info
+
+# Who may listen (the network policy, port 8090): a map of namespace → the labels of the
+# pods there, e.g. the site applications of podcast-site (required with networkPolicy):
+#   clients:
+#     podcasts: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }
+#     podcasts-beta: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }
+clients: {}
+
+# Nodes it must not run on, one host name per line (kubernetes.io/hostname): those that
+# cannot reach the dongle's network. Your own values (deploy/local), not here.
+avoidNodes: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+# Measured on x86: idle 0%, one station 14% of a core, three 21%; 7.5 MB.
+resources:
+  requests: { cpu: 150m, memory: 16Mi }
+  limits: { memory: 64Mi }
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+networkPolicy:
+  enabled: true
+  dns:
+    namespace: kube-system
+    podLabels:
+      k8s-app: kube-dns

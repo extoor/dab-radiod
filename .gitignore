@@ -1,0 +1,16 @@
+/target
+/dist
+# recordings of the air: hundreds of megabytes, someone's broadcast
+*.iq
+# --- Secrets and real deployment values never go into git (the repository is public) ---
+/deploy/local/
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.gpg
+kubeconfig
+*.kubeconfig
+*secret*.yaml
+*secret*.yml

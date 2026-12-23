@@ -1,0 +1,101 @@
+{{- if not (regexMatch "^(?i)([5-9]|1[0-3])[A-DNEF]$" (required "channel: the ensemble's Band III channel is required" .Values.channel)) }}
+{{- fail (printf "channel: a Band III channel (5A … 13F), not %q" .Values.channel) }}
+{{- end }}
+{{- $_ := include "radiod.rtl" . }}
+# radiod: DAB+ from an RTL-SDR dongle behind rtl_tcp. One replica, never two (and one
+# release for all the sites): rtl_tcp takes one client at a time.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "radiod.fullname" . }}
+  labels:
+    {{- include "radiod.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "radiod.selector" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "radiod.selector" . | nindent 8 }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with fromJson (include "radiod.affinity" .) }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: radiod
+          image: {{ printf "%s:%s" .Values.image.repository (include "radiod.tag" .) | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: [serve]
+          env:
+            - name: RADIOD_RTL
+              value: {{ .Values.rtl | quote }}
+            - name: RADIOD_CHANNEL
+              value: {{ .Values.channel | quote }}
+            - name: RADIOD_GAIN
+              value: {{ .Values.gain | quote }}
+            - name: RADIOD_PPM
+              value: {{ .Values.ppm | quote }}
+            - name: RADIOD_LINGER
+              value: {{ .Values.lingerSeconds | quote }}
+            - name: RADIOD_RESCAN
+              value: {{ .Values.rescanHours | quote }}
+            - name: RADIOD_MAX_LISTENERS
+              value: {{ .Values.maxListeners | quote }}
+            - name: RADIOD_LOG_LEVEL
+              value: {{ .Values.logLevel | quote }}
+            - name: RADIOD_LISTEN
+              value: "0.0.0.0:8090"
+            - name: RADIOD_HEALTH
+              value: "0.0.0.0:8091"
+          ports:
+            - name: http
+              containerPort: 8090
+            # health checks only: not in the Service, so only the kubelet reaches it
+            - name: health
+              containerPort: 8091
+          securityContext:
+            {{- toYaml .Values.containerSecurityContext | nindent 12 }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          # the service, not the dongle: a missing dongle shows in /stations, a restart
+          # would not bring it back
+          readinessProbe:
+            httpGet: { path: /health, port: health }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: health }
+            periodSeconds: 30
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "radiod.fullname" . }}
+  labels:
+    {{- include "radiod.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "radiod.selector" . | nindent 4 }}
+  ports:
+    - name: http
+      port: 8090
+      targetPort: http

@@ -1,0 +1,89 @@
+# The checks of every push and pull request that changes more than the documents.
+name: ci
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**/*.md', LICENSE]
+  pull_request:
+    paths-ignore: ['**/*.md', LICENSE]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust:
+    name: fmt, clippy, tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: one version everywhere
+        run: tools/versions.sh
+      - name: Rust, by rust-toolchain.toml
+        run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # the HTTP API's promise too: no field of api/*.txt lost (serve.rs)
+      - run: cargo test --locked
+      # a field taken off the list itself: the lists only grow
+      - name: the API's lists only grow
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          git fetch -q --depth=1 origin "$BASE" 2>/dev/null || { echo "no earlier commit"; exit 0; }
+          for f in api/station.txt api/stations.txt; do
+            git show "$BASE:$f" 2>/dev/null | sort > /tmp/was || continue
+            gone=$(sort "$f" | comm -23 /tmp/was -)
+            [ -z "$gone" ] || { echo "::error file=$f::the API lost: $gone"; exit 1; }
+          done
+
+  supply-chain:
+    name: cargo audit, cargo deny
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: taiki-e/install-action@062d82859d20a0f57c83c675991076a8024f2d02 # v2.91.1
+        with:
+          tool: cargo-audit,cargo-deny
+      - run: cargo audit
+      - run: cargo deny check
+
+  image:
+    name: image, trivy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: tools/build.sh
+      - name: the image, as the cluster runs it
+        run: |
+          docker build -q -t radiod:ci .
+          [ "$(docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges radiod:ci --version)" = "radiod $(cat VERSION)" ]
+          [ "$(docker image inspect -f '{{.Config.User}}' radiod:ci)" = 65532:65532 ]
+      - name: known vulnerabilities (trivy)
+        run: |
+          docker save radiod:ci -o dist/image.tar
+          docker run --rm -v "$PWD/dist:/d:ro" ghcr.io/aquasecurity/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /d/image.tar --severity HIGH,CRITICAL --exit-code 1 --no-progress
+
+  helm:
+    name: helm chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: tools/chart.sh

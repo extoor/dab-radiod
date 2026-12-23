@@ -1,0 +1,37 @@
+# radiod: the DAB+ radio for every site (production and beta are both its clients:
+# rtl_tcp takes one client at a time, so there is one radiod). Its own chart and namespace;
+# a copy with the real values (rtl_tcp's address, the nodes kept away) goes to deploy/local/.
+#   kubectl apply -f deploy/local/argocd-radiod.yaml
+# The sites point at it with app.live (url http://radiod.radio:8090, namespace radio).
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: radiod
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/extoor/dab-radiod.git
+    targetRevision: main
+    path: deploy/helm/radiod
+    helm:
+      releaseName: radiod
+      valuesObject:
+        rtl: 192.0.2.10:1234
+        channel: 11D
+        gain: "29.7"
+        avoidNodes: |
+          <node-1>
+        clients:
+          podcasts: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }
+          podcasts-beta: { app.kubernetes.io/name: podcast-site, app.kubernetes.io/component: app }
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: radio
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+    # the namespace it makes: Pod Security "restricted", as radiod runs
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: restricted

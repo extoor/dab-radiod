@@ -1,0 +1,34 @@
+air.data_services[]
+air.data_services[]: string
+air.groups[]
+air.groups[].fig: string
+air.groups[].name: string
+air.groups[].read: bool
+air.other_subchannels[]
+air.other_subchannels[]: number
+channel: string
+ensemble.country: string
+ensemble.id: string
+ensemble.label: string
+receiver.connected: bool
+receiver.error: string
+receiver.offset_hz: number
+receiver.snr_db: number
+receiver.synced: bool
+receiver.tuner: string
+stations[]
+stations[].applications[]
+stations[].applications[]: string
+stations[].dab_plus: bool
+stations[].format.ps: bool
+stations[].format.rate: number
+stations[].format.sbr: bool
+stations[].format.stereo: bool
+stations[].format.text: string
+stations[].genre.code: number
+stations[].genre.name: string
+stations[].id: string
+stations[].kbps: number
+stations[].label: string
+stations[].language: string
+stations[].listeners: number

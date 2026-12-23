@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# The release of a tag v<VERSION>: the archives tools/build.sh made before (static Linux
+# programs, amd64 and arm64) and SHA256SUMS. The image goes by itself (release.yml). Locally,
+# without publishing:
+#   tools/build.sh && goreleaser release --clean --skip=publish
+version: 2
+project_name: radiod
+dist: dist/goreleaser
+
+before:
+  hooks:
+    - tools/versions.sh {{ .Tag }}
+    - test -s dist/release/radiod_{{ .Version }}_linux_amd64.tar.gz
+    - test -s dist/release/radiod_{{ .Version }}_linux_arm64.tar.gz
+
+# nothing to build here: the job before did, without a token beside it
+builds:
+  - builder: rust
+    skip: true
+
+checksum:
+  name_template: SHA256SUMS
+  algorithm: sha256
+  extra_files:
+    - glob: dist/release/radiod_*.tar.gz
+
+changelog:
+  use: git
+  sort: asc
+
+release:
+  github:
+    owner: extoor
+    name: dab-radiod
+  name_template: 'radiod {{ .Version }}'
+  extra_files:
+    - glob: dist/release/radiod_*.tar.gz
+  header: |
+    What changed: [CHANGELOG.md](https://github.com/extoor/dab-radiod/blob/{{ .Tag }}/CHANGELOG.md). The image: `ghcr.io/extoor/dab-radiod:{{ .Version }}`; the archives: static programs for Linux.

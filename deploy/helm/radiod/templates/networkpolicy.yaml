@@ -1,0 +1,78 @@
+{{- if .Values.networkPolicy.enabled }}
+{{- $rtl := fromJson (include "radiod.rtl" .) }}
+{{- if not .Values.clients }}
+{{- fail "clients: the namespaces and pod labels of the sites that may listen are required (or networkPolicy.enabled=false)" }}
+{{- end }}
+# Nothing in or out but what follows.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "radiod.fullname" . }}-deny-all
+  labels:
+    {{- include "radiod.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "radiod.selector" . | nindent 6 }}
+  policyTypes: [Ingress, Egress]
+---
+# In: only the sites' applications (clients), only the stations' port.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "radiod.fullname" . }}-from-sites
+  labels:
+    {{- include "radiod.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "radiod.selector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        {{- range $ns, $labels := .Values.clients }}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ $ns | quote }}
+          podSelector:
+            matchLabels:
+              {{- required (printf "clients.%s: the labels of its pods are required" $ns) $labels | toYaml | nindent 14 }}
+        {{- end }}
+      ports:
+        - port: 8090
+          protocol: TCP
+---
+# Out: rtl_tcp only (and DNS, if it is reached by name).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "radiod.fullname" . }}-to-rtl
+  labels:
+    {{- include "radiod.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "radiod.selector" . | nindent 6 }}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - ipBlock:
+            cidr: {{ $rtl.cidr }}
+      ports:
+        - port: {{ $rtl.port }}
+          protocol: TCP
+    {{- if $rtl.name }}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .Values.networkPolicy.dns.podLabels | nindent 14 }}
+      ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+    {{- end }}
+{{- end }}

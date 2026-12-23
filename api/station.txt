@@ -1,0 +1,13 @@
+errors.au: number
+errors.rs: number
+level: number
+picture: string
+snr_db: number
+synced: bool
+synced_s: number
+text.album: string
+text.artist: string
+text.running: bool
+text.text: string
+text.title: string
+window_s: number

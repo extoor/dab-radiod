@@ -1,0 +1,21 @@
+# Argo CD Image Updater (v1.x): the newest version of the image into the Application radiod
+# (its Helm parameter image.tag, through Argo CD's API; nothing is written to git). Versions
+# only (v<VERSION> releases): not latest, no sha-… tags.
+#   kubectl apply -f deploy/argocd/image-updater.yaml
+apiVersion: argocd-image-updater.argoproj.io/v1alpha1
+kind: ImageUpdater
+metadata:
+  name: radiod
+  namespace: argocd
+spec:
+  applicationRefs:
+    - namePattern: radiod
+      images:
+        - alias: radiod
+          imageName: ghcr.io/extoor/dab-radiod:0.x
+          commonUpdateSettings:
+            updateStrategy: semver
+            platforms: [linux/amd64, linux/arm64]
+          manifestTargets:
+            helm:
+              tag: image.tag

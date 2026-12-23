@@ -1,0 +1,27 @@
+[package]
+name = "radiod"
+version = "0.6.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "DAB+ receiver: one ensemble from rtl_tcp IQ, every station as a live stream"
+repository = "https://github.com/extoor/dab-radiod"
+
+# its own workspace, wherever the clone lies (inside another one too)
+[workspace]
+
+[dependencies]
+anyhow = "1.0.105"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio", "json"] }
+bytes = "1.12.2"
+dlmalloc = { version = "0.2.14", features = ["global"] }
+futures-util = { version = "0.3.34", default-features = false }
+# the log lines, the same as the site's programs write: its own crate, not a copy
+qlog = { version = "0.3.0", git = "https://github.com/extoor/podcast-site", rev = "26bb8514cd65af8bf22185acdfb67bbee982a9f2" }
+serde_json = "1.0.154"
+tokio = { version = "1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
